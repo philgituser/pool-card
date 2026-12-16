@@ -2,11 +2,21 @@
 
 A Home Assistant dashboard card with an illustration based on your pool photo, water temperature, a one-tap filter switch, and today's runtime and energy usage. Narrow cards put the temperature on the illustration. Tap a reading to open its entity history and details.
 
-## Install
+## Install from Home Assistant Marketplace
+
+1. Open **Settings → Marketplace → Add from link** and enter `https://github.com/philgituser/pool-card`.
+2. Choose **Dashboard** if prompted, then open **Pool Card** and select **Install**. Refresh Home Assistant when it finishes. [Adding a custom repository](https://www.home-assistant.io/integrations/marketplace/#custom-repositories)
+
+If you had added the `/local/pool-card/pool-card.js` resource manually, remove that entry once the Marketplace registers the new resource. Your existing card can use its saved entity settings.
+
+## Manual installation
 
 1. Clone this repository and copy the three files from `dist/` into Home Assistant's `/config/www/pool-card/`. If you have `pool-card.zip`, extract its `pool-card` folder into `/config/www/` instead. If you just created `www`, restart Home Assistant once. [Serving local files](https://contributors.home-assistant.io/frontend/custom-ui/resources/#serve-the-file)
 2. In **Settings → Dashboards → ⋮ → Resources**, add `/local/pool-card/pool-card.js?v=2` as a **JavaScript module**, then refresh Home Assistant. Enable **Advanced mode** in your user profile if Resources is hidden. [Registering dashboard resources](https://contributors.home-assistant.io/frontend/custom-ui/resources/#register-it)
-3. Edit the dashboard, choose **Add card → By card**, and search for **Pool Card**. Select your entities in the visual editor.
+
+## Add the card
+
+Edit the dashboard, choose **Add card → By card**, and search for **Pool Card**. Select your entities in the visual editor.
 
 | Field | Entity to select |
 | --- | --- |
