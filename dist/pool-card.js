@@ -1,4 +1,4 @@
-import { styles } from "./pool-card-styles.js?v=2";
+import { styles } from "./pool-card-styles.js?v=3";
 
 const tag = "pool-card";
 const artwork = new URL("./pool-illustrated.webp", import.meta.url).href;
@@ -6,16 +6,19 @@ const sensor = { entity: { filter: [{ domain: "sensor" }] } };
 const fields = [
   { name: "temperature", label: "Pool temperature", selector: sensor },
   { name: "filter", label: "Pool filter switch", selector: { entity: { filter: [{ domain: "switch" }] } } },
-  { name: "runtime_today", label: "Filter runtime today", selector: sensor,
+  { name: "runtime_today", label: "Filter runtime today (optional)", selector: sensor,
     helper: "Select a duration sensor that measures today's filter runtime." },
   { name: "energy_today", label: "Filter energy today (optional)", selector: sensor,
     helper: "Select a daily energy sensor for the filter, in Wh or kWh." },
+  { name: "camera", label: "Pool camera (optional)", selector: { entity: { filter: [{ domain: "camera" }] } },
+    helper: "Use this camera for the background. Leave blank to use the pool illustration." },
 ];
+const measurementKeys = ["temperature", "runtime_today", "energy_today"];
 const durationUnits = new Map([["ms", 1 / 60000], ["s", 1 / 60], ["min", 1], ["h", 60], ["d", 1440]]);
 const energyUnits = new Map([["Wh", 0.001], ["kWh", 1], ["MWh", 1000], ["GWh", 1000000]]);
 
 const readout = (key, label, icon) => `
-  <button class="metric ${key}" type="button" disabled>
+  <button class="metric ${key}" type="button" disabled ${key === "temperature" ? "" : "hidden"}>
     <span class="label"><ha-icon icon="${icon}" aria-hidden="true"></ha-icon>${label}</span>
     <span class="reading"><strong class="value">—</strong><span class="unit" hidden></span></span>
   </button>`;
@@ -26,20 +29,24 @@ template.innerHTML = `
   <ha-card>
     <div class="layout">
       <div class="scene">
-        <img src="${artwork}" width="1440" height="894" alt="" decoding="async">
+        <img class="artwork" src="${artwork}" width="1440" height="894" alt="" decoding="async">
+        <div class="camera" hidden aria-hidden="true"></div>
         <h2><ha-icon icon="mdi:pool" aria-hidden="true"></ha-icon>Pool</h2>
+        <span class="camera-status" hidden></span>
+        <div class="scene-controls">
+          ${readout("temperature", "Water temperature", "mdi:thermometer")}
+          <button class="filter" type="button" role="switch" aria-checked="false" aria-disabled="true"
+              aria-labelledby="filter-label" aria-describedby="filter-state">
+            <span class="pump"><ha-icon icon="mdi:water-pump" aria-hidden="true"></ha-icon></span>
+            <span class="filter-text">
+              <span id="filter-label">Pool filter</span>
+              <span id="filter-state" aria-live="polite">Select a switch</span>
+            </span>
+            <span class="track" aria-hidden="true"><span></span></span>
+          </button>
+        </div>
       </div>
-      ${readout("temperature", "Water temperature", "mdi:thermometer")}
       <div class="panel">
-        <button class="filter" type="button" role="switch" aria-checked="false" aria-disabled="true"
-            aria-labelledby="filter-label" aria-describedby="filter-state">
-          <span class="pump"><ha-icon icon="mdi:water-pump" aria-hidden="true"></ha-icon></span>
-          <span class="filter-text">
-            <span id="filter-label">Pool filter</span>
-            <span id="filter-state" aria-live="polite">Select a switch</span>
-          </span>
-          <span class="track" aria-hidden="true"><span></span></span>
-        </button>
         <p class="error" role="status"></p>
         <div class="metrics">
           ${readout("runtime_today", "Runtime today", "mdi:timer-outline")}
@@ -75,6 +82,10 @@ class PoolCard extends HTMLElement {
   #filter;
   #status;
   #error;
+  #cameraLayer;
+  #cameraStatus;
+  #cameraRequest;
+  #cameraCard;
 
   static getConfigForm() {
     return {
@@ -88,7 +99,7 @@ class PoolCard extends HTMLElement {
     super();
     const root = this.attachShadow({ mode: "open" });
     root.append(template.content.cloneNode(true));
-    for (const key of ["temperature", "runtime_today", "energy_today"]) {
+    for (const key of measurementKeys) {
       const button = root.querySelector(`.${key}`);
       this.#measurements[key] = { button, value: button.querySelector(".value"), unit: button.querySelector(".unit") };
       button.addEventListener("click", () => {
@@ -101,12 +112,22 @@ class PoolCard extends HTMLElement {
     this.#filter = root.querySelector(".filter");
     this.#status = root.querySelector("#filter-state");
     this.#error = root.querySelector(".error");
+    this.#cameraLayer = root.querySelector(".camera");
+    this.#cameraStatus = root.querySelector(".camera-status");
     this.#filter.addEventListener("click", () => this.#toggleFilter());
   }
 
+  connectedCallback() {
+    this.#renderCamera();
+  }
+
+  disconnectedCallback() {
+    this.#clearCamera();
+  }
+
   setConfig(config) {
-    for (const { name } of fields) {
-      const domain = name === "filter" ? "switch" : "sensor";
+    for (const { name, selector } of fields) {
+      const [{ domain }] = selector.entity.filter;
       if (config[name] && !new RegExp(`^${domain}\\.[a-z0-9_]+$`).test(config[name])) {
         throw new Error(`Select a ${domain} entity for ${name}.`);
       }
@@ -129,7 +150,7 @@ class PoolCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 6;
+    return 4;
   }
 
   #update(force = false) {
@@ -144,7 +165,7 @@ class PoolCard extends HTMLElement {
       force = true;
     }
     const states = this.#hass?.states;
-    for (const { name } of fields) {
+    for (const name of [...measurementKeys, "filter"]) {
       const previous = this.#entities[name];
       const current = states?.[this.#config[name]];
       if (!force && current === previous) continue;
@@ -156,6 +177,7 @@ class PoolCard extends HTMLElement {
         this.#renderMeasurement(name, current);
       }
     }
+    this.#renderCamera();
   }
 
   #renderMeasurement(name, entity) {
@@ -175,11 +197,62 @@ class PoolCard extends HTMLElement {
       suffix = "kWh";
     }
 
-    button.hidden = name === "energy_today" && !this.#config.energy_today;
+    button.hidden = name !== "temperature" && reading === "—";
     button.disabled = !entity;
     value.textContent = reading;
     unit.textContent = suffix;
     unit.hidden = !suffix;
+  }
+
+  #renderCamera() {
+    const id = this.#config.camera;
+    const state = this.#hass?.states?.[id]?.state;
+    if (!this.isConnected || !id || !state || ["unavailable", "unknown", "off"].includes(state)) {
+      this.#clearCamera();
+      this.#setCameraStatus(id ? "Camera unavailable" : "");
+      return;
+    }
+    if (this.#cameraRequest?.id !== id) {
+      this.#clearCamera();
+      const request = { id };
+      this.#cameraRequest = request;
+      this.#setCameraStatus("Camera loading…");
+      this.#loadCamera(request);
+    } else if (this.#cameraCard) {
+      this.#cameraCard.hass = this.#hass;
+    }
+  }
+
+  async #loadCamera(request) {
+    try {
+      const helpers = await window.loadCardHelpers();
+      if (this.#cameraRequest !== request) return;
+      const card = helpers.createCardElement({
+        type: "picture-entity", entity: request.id, camera_view: "live",
+        aspect_ratio: "2.35:1", fit_mode: "cover", show_name: false, show_state: false,
+        tap_action: { action: "none" }, hold_action: { action: "none" }, double_tap_action: { action: "none" },
+      });
+      card.hass = this.#hass;
+      this.#cameraCard = card;
+      this.#cameraLayer.replaceChildren(card);
+      this.#cameraLayer.hidden = false;
+      this.#setCameraStatus("");
+    } catch {
+      if (this.#cameraRequest === request) this.#setCameraStatus("Camera unavailable");
+    }
+  }
+
+  #clearCamera() {
+    if (!this.#cameraRequest) return;
+    this.#cameraRequest = undefined;
+    this.#cameraCard = undefined;
+    this.#cameraLayer.replaceChildren();
+    this.#cameraLayer.hidden = true;
+  }
+
+  #setCameraStatus(text) {
+    if (this.#cameraStatus.textContent !== text) this.#cameraStatus.textContent = text;
+    this.#cameraStatus.hidden = !text;
   }
 
   #renderFilter() {
@@ -234,7 +307,7 @@ if (!customElements.get(tag)) {
   window.customCards.push({
     type: tag,
     name: "Pool Card",
-    description: "Water temperature, filter control, runtime and daily energy.",
+    description: "Water temperature, filter control, optional pool camera and daily readings.",
     preview: true,
   });
 }

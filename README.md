@@ -1,6 +1,6 @@
 # Pool Card
 
-A Home Assistant dashboard card with an illustration based on your pool photo, water temperature, a one-tap filter switch, and today's runtime and energy usage. Narrow cards put the temperature on the illustration. Tap a reading to open its entity history and details.
+A compact Home Assistant dashboard card with water temperature and a one-tap filter switch over the pool illustration or an optional camera feed. Today's runtime and energy usage appear when their readings are available. Tap a reading to open its entity history and details.
 
 ## Install from Home Assistant Marketplace
 
@@ -12,7 +12,7 @@ If you had added the `/local/pool-card/pool-card.js` resource manually, remove t
 ## Manual installation
 
 1. Clone this repository and copy the three files from `dist/` into Home Assistant's `/config/www/pool-card/`. If you have `pool-card.zip`, extract its `pool-card` folder into `/config/www/` instead. If you just created `www`, restart Home Assistant once. [Serving local files](https://contributors.home-assistant.io/frontend/custom-ui/resources/#serve-the-file)
-2. In **Settings → Dashboards → ⋮ → Resources**, add `/local/pool-card/pool-card.js?v=2` as a **JavaScript module**, then refresh Home Assistant. Enable **Advanced mode** in your user profile if Resources is hidden. [Registering dashboard resources](https://contributors.home-assistant.io/frontend/custom-ui/resources/#register-it)
+2. In **Settings → Dashboards → ⋮ → Resources**, add `/local/pool-card/pool-card.js?v=3` as a **JavaScript module**, then refresh Home Assistant. Enable **Advanced mode** in your user profile if Resources is hidden. [Registering dashboard resources](https://contributors.home-assistant.io/frontend/custom-ui/resources/#register-it)
 
 ## Add the card
 
@@ -22,10 +22,13 @@ Edit the dashboard, choose **Add card → By card**, and search for **Pool Card*
 | --- | --- |
 | Pool temperature | The pool's water temperature sensor |
 | Pool filter switch | The `switch` entity that directly controls the pool filter |
-| Filter runtime today | A duration sensor that reports how long the filter has been on since midnight |
+| Filter runtime today | Optional duration sensor that reports how long the filter has been on since midnight |
 | Filter energy today | Optional daily energy sensor dedicated to the filter |
+| Pool camera | Optional `camera` entity to use for the background |
 
-On the card, **On** and **Off** follow the switch state reported by Home Assistant. Tap the filter row to change it. Energy is displayed in kWh, including when the daily sensor reports Wh. The energy reading is hidden until you select a sensor.
+On the card, **On** and **Off** follow the switch state reported by Home Assistant. Tap the filter switch over the image to change it. Energy is displayed in kWh, including when the daily sensor reports Wh. Runtime and energy are shown only when their respective sensors provide valid readings. A valid zero is displayed.
+
+The optional camera uses Home Assistant's built-in picture-entity card and requests a live view when the camera supports streaming. The pool illustration appears if no camera is selected or if the camera entity is unavailable. [Home Assistant camera display](https://www.home-assistant.io/dashboards/picture-entity/)
 
 ## Create a daily runtime helper
 
@@ -39,7 +42,7 @@ If a dedicated meter reports only live watts, create an **Integral** helper with
 
 ## Manual card YAML
 
-Replace the example entity IDs with yours. If you have no daily energy sensor, omit `energy_today`.
+Replace the example entity IDs with yours. You can omit `runtime_today`, `energy_today`, and `camera` if they are unused.
 
 ```yaml
 type: custom:pool-card
@@ -47,6 +50,7 @@ temperature: sensor.pool_water_temperature
 filter: switch.pool_filter
 runtime_today: sensor.pool_filter_runtime_today
 energy_today: sensor.pool_filter_energy_today
+camera: camera.pool
 ```
 
 ## Artwork
